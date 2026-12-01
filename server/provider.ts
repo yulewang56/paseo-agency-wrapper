@@ -1,13 +1,16 @@
 import { createHash } from "node:crypto";
 import { execCommand } from "@getpaseo/plugin/server";
 import { runAcpProvider } from "@getpaseo/plugin/server/acp";
-import type { ProviderConnection, ProviderEvent, ProviderRegistration } from "@getpaseo/plugin/server/provider";
+import type { ProviderConnection, ProviderEvent, ProviderLaunch, ProviderRegistration } from "@getpaseo/plugin/server/provider";
 import type { AgencySettings } from "../shared/settings.ts";
 import { agencyExecutable, agencyLaunch } from "./launch.ts";
 import { copilotCompatibility, copilotConfig } from "./copilot.ts";
 import { withProcessTree } from "./process.ts";
 
-export function createAgencyProvider(readSettings: () => Promise<AgencySettings>): ProviderRegistration {
+export function createAgencyProvider(
+  readSettings: () => Promise<AgencySettings>,
+  onLaunch?: (launch: ProviderLaunch) => void,
+): ProviderRegistration {
   const acp = runAcpProvider({
     id: "agency-copilot",
     label: "Agency Copilot",
@@ -33,7 +36,9 @@ export function createAgencyProvider(readSettings: () => Promise<AgencySettings>
         return { available: false, diagnostic: "Open Settings > Plugins > Agency Wrapper and allow Agency startup. Agency may download its managed CLI and load configured MCP servers." };
       }
       if (!launch) return { available: false, diagnostic: "Paseo did not supply an Agency launch environment." };
-      const command = agencyExecutable(settings, { ...launch, command: "agency" });
+      const baseLaunch = { ...launch, command: "agency" };
+      onLaunch?.(baseLaunch);
+      const command = agencyExecutable(settings, baseLaunch);
       try {
         const { stdout } = await execCommand(command, [...launch.args, "--version"], {
           env: launch.env,
@@ -50,6 +55,7 @@ export function createAgencyProvider(readSettings: () => Promise<AgencySettings>
     async connect(request) {
       if (!request.launch) throw new Error("Paseo did not supply an Agency launch environment.");
       const baseLaunch = { ...request.launch, command: "agency" };
+      onLaunch?.(baseLaunch);
       const connections = new Map<string, Promise<ProviderConnection>>();
       const sessions = new Map<string, ProviderConnection>();
       const requests = new Map<string, ProviderConnection>();
